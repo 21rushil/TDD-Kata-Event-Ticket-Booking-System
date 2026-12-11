@@ -77,6 +77,18 @@ def search_events(
     return query.order_by(Event.date_time.asc()).all()
 
 
+@router.get("/{event_id}", response_model=EventResponse)
+def get_event_by_id(
+    event_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    event = db.query(Event).filter(Event.id == event_id).first()
+    if not event:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+    return event
+
+
 @router.put("/{event_id}", response_model=EventResponse)
 def update_event(
     event_id: int,

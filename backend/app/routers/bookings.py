@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from ..database import get_db
-from ..dependencies import get_current_user
+from ..dependencies import get_current_user, require_admin
 from ..models import Booking, Event, User
 from ..schemas import BookingCreate, BookingResponse
 
@@ -105,3 +105,16 @@ def cancel_booking(
     db.commit()
     db.refresh(booking)
     return booking
+
+
+@router.get("/admin/bookings", response_model=List[BookingResponse])
+def list_all_bookings_admin(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    return (
+        db.query(Booking)
+        .options(joinedload(Booking.event))
+        .order_by(Booking.booked_at.desc())
+        .all()
+    )
