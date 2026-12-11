@@ -64,3 +64,20 @@ class EventResponse(BaseModel):
     seats_available: int
 
     model_config = {"from_attributes": True}
+
+
+class BookingCreate(BaseModel):
+    seats: int = Field(..., gt=0)
+
+
+class BookingResponse(BaseModel):
+    id: int
+    user_id: int
+    event_id: int
+    seats_booked: int
+    total_price: float
+    status: str
+    booked_at: datetime
+    event: Optional[EventResponse] = None
+
+    model_config = {"from_attributes": True}

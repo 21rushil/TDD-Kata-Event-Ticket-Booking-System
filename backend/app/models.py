@@ -37,7 +37,7 @@ class Booking(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     event_id = Column(Integer, ForeignKey("events.id"), nullable=False)
-    tickets = Column(Integer, nullable=False)
+    seats_booked = Column(Integer, nullable=False)
     total_price = Column(Float, nullable=False)
     booked_at = Column(
         DateTime(timezone=True),
