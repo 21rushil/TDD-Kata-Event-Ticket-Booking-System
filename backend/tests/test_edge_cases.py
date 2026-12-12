@@ -46,7 +46,7 @@ def test_cannot_book_past_event():
     book_res = client.post(
         f"/api/events/{event_id}/book",
         headers=user_headers,
-        json={"seats": 1},
+        json={"tickets": 1},
     )
     assert book_res.status_code == 400
     assert "past" in book_res.json()["detail"].lower()
@@ -75,19 +75,59 @@ def test_double_cancellation_rejected_and_does_not_inflate_seats():
     book_res = client.post(
         f"/api/events/{event_id}/book",
         headers=user_headers,
-        json={"seats": 2},
+        json={"tickets": 2},
     )
     booking_id = book_res.json()["id"]
 
-    first_cancel = client.delete(f"/api/bookings/{booking_id}", headers=user_headers)
+    first_cancel = client.post(f"/api/bookings/{booking_id}/cancel", headers=user_headers)
     assert first_cancel.status_code == 200
 
-    second_cancel = client.delete(f"/api/bookings/{booking_id}", headers=user_headers)
+    second_cancel = client.post(f"/api/bookings/{booking_id}/cancel", headers=user_headers)
     assert second_cancel.status_code == 400
 
     event_detail = client.get(f"/api/events/{event_id}", headers=user_headers)
     assert event_detail.status_code == 200
     assert event_detail.json()["seats_available"] == 10
+
+
+def test_cannot_cancel_booking_after_event_starts():
+    admin_headers = get_auth_headers("admin@example.com", role="admin")
+    user_headers = get_auth_headers("user@example.com", role="user")
+
+    soon_dt = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+    ev_res = client.post(
+        "/api/events",
+        headers=admin_headers,
+        json={
+            "event_code": "START-01",
+            "name": "Morning Talk",
+            "venue": "Mumbai",
+            "category": "conference",
+            "date_time": soon_dt,
+            "ticket_price": 300.0,
+            "seats_available": 15,
+        },
+    )
+    event_id = ev_res.json()["id"]
+
+    book_res = client.post(
+        f"/api/events/{event_id}/book",
+        headers=user_headers,
+        json={"tickets": 1},
+    )
+    booking_id = book_res.json()["id"]
+
+    # Simulate event time having passed
+    past_dt = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+    client.put(
+        f"/api/events/{event_id}",
+        headers=admin_headers,
+        json={"date_time": past_dt},
+    )
+
+    cancel_res = client.post(f"/api/bookings/{booking_id}/cancel", headers=user_headers)
+    assert cancel_res.status_code == 400
+    assert "started" in cancel_res.json()["detail"].lower()
 
 
 def test_get_single_event_and_admin_all_bookings():
@@ -113,15 +153,13 @@ def test_get_single_event_and_admin_all_bookings():
     client.post(
         f"/api/events/{event_id}/book",
         headers=user_headers,
-        json={"seats": 3},
+        json={"tickets": 3},
     )
 
-    # Regular user blocked from admin bookings list
     forbid = client.get("/api/admin/bookings", headers=user_headers)
     assert forbid.status_code == 403
 
-    # Admin sees all bookings across users
     all_bookings = client.get("/api/admin/bookings", headers=admin_headers)
     assert all_bookings.status_code == 200
     assert len(all_bookings.json()) == 1
-    assert all_bookings.json()[0]["seats_booked"] == 3
+    assert all_bookings.json()[0]["tickets"] == 3

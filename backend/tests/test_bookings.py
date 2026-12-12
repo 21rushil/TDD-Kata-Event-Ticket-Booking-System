@@ -49,15 +49,14 @@ def test_book_tickets_success_and_decrements_seats():
     book_res = client.post(
         f"/api/events/{event['id']}/book",
         headers=user_headers,
-        json={"seats": 3},
+        json={"tickets": 3},
     )
     assert book_res.status_code == 201
     booking = book_res.json()
-    assert booking["seats_booked"] == 3
+    assert booking["tickets"] == 3
     assert booking["total_price"] == 1500.0
     assert booking["status"] == "confirmed"
 
-    # Verify available seats dropped from 10 to 7
     events_res = client.get("/api/events", headers=user_headers)
     updated_event = next(e for e in events_res.json() if e["id"] == event["id"])
     assert updated_event["seats_available"] == 7
@@ -71,7 +70,7 @@ def test_cannot_book_more_seats_than_available():
     book_res = client.post(
         f"/api/events/{event['id']}/book",
         headers=user_headers,
-        json={"seats": 5},
+        json={"tickets": 5},
     )
     assert book_res.status_code == 400
 
@@ -85,21 +84,21 @@ def test_list_user_bookings_and_cancel_restores_seats():
     book_res = client.post(
         f"/api/events/{event['id']}/book",
         headers=user_headers,
-        json={"seats": 4},
+        json={"tickets": 4},
     )
     booking_id = book_res.json()["id"]
 
-    # Buyer sees their booking
-    list_res = client.get("/api/bookings", headers=user_headers)
+    # Buyer sees their booking at /api/bookings/me
+    list_res = client.get("/api/bookings/me", headers=user_headers)
     assert list_res.status_code == 200
     assert len(list_res.json()) == 1
 
     # Another user cannot cancel buyer's booking
-    forbid_res = client.delete(f"/api/bookings/{booking_id}", headers=other_headers)
+    forbid_res = client.post(f"/api/bookings/{booking_id}/cancel", headers=other_headers)
     assert forbid_res.status_code == 403
 
     # Buyer cancels booking and seats are restored from 6 back to 10
-    cancel_res = client.delete(f"/api/bookings/{booking_id}", headers=user_headers)
+    cancel_res = client.post(f"/api/bookings/{booking_id}/cancel", headers=user_headers)
     assert cancel_res.status_code == 200
     assert cancel_res.json()["status"] == "cancelled"
 
