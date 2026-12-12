@@ -35,19 +35,19 @@ def book_tickets(
             detail="Cannot book tickets for past events",
         )
 
-    if payload.seats > event.seats_available:
+    if payload.tickets > event.seats_available:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Not enough seats available",
         )
 
-    event.seats_available -= payload.seats
-    total_price = round(payload.seats * event.ticket_price, 2)
+    event.seats_available -= payload.tickets
+    total_price = round(payload.tickets * event.ticket_price, 2)
 
     booking = Booking(
         user_id=current_user.id,
         event_id=event.id,
-        seats_booked=payload.seats,
+        tickets=payload.tickets,
         total_price=total_price,
         status="confirmed",
     )
@@ -57,7 +57,7 @@ def book_tickets(
     return booking
 
 
-@router.get("/bookings", response_model=List[BookingResponse])
+@router.get("/bookings/me", response_model=List[BookingResponse])
 def list_my_bookings(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -71,7 +71,7 @@ def list_my_bookings(
     )
 
 
-@router.delete("/bookings/{booking_id}", response_model=BookingResponse)
+@router.post("/bookings/{booking_id}/cancel", response_model=BookingResponse)
 def cancel_booking(
     booking_id: int,
     db: Session = Depends(get_db),
@@ -98,10 +98,18 @@ def cancel_booking(
             detail="Booking is already cancelled",
         )
 
-    booking.status = "cancelled"
     if booking.event:
-        booking.event.seats_available += booking.seats_booked
+        event_dt = booking.event.date_time
+        if event_dt.tzinfo is None:
+            event_dt = event_dt.replace(tzinfo=timezone.utc)
+        if event_dt <= datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot cancel booking after event has started",
+            )
+        booking.event.seats_available += booking.tickets
 
+    booking.status = "cancelled"
     db.commit()
     db.refresh(booking)
     return booking

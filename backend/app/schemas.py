@@ -67,14 +67,14 @@ class EventResponse(BaseModel):
 
 
 class BookingCreate(BaseModel):
-    seats: int = Field(..., gt=0)
+    tickets: int = Field(..., ge=1)
 
 
 class BookingResponse(BaseModel):
     id: int
     user_id: int
     event_id: int
-    seats_booked: int
+    tickets: int
     total_price: float
     status: str
     booked_at: datetime
