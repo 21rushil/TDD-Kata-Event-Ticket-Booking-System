@@ -32,6 +32,36 @@ def test_register_duplicate_email_fails():
     assert response.status_code == 400
 
 
+def test_registration_cannot_assign_organizer_role():
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Event Organizer",
+            "email": "organizer@example.com",
+            "password": "StrongPassword123",
+            "role": "organizer",
+        },
+    )
+    assert response.status_code == 201
+    assert response.json()["role"] == "user"
+    assert response.json()["organizer_status"] == "none"
+
+
+def test_user_can_request_organizer_approval():
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Organizer Applicant",
+            "email": "applicant@example.com",
+            "password": "StrongPassword123",
+            "request_organizer": True,
+        },
+    )
+    assert response.status_code == 201
+    assert response.json()["role"] == "user"
+    assert response.json()["organizer_status"] == "pending"
+
+
 def test_login_returns_jwt_token():
     client.post(
         "/api/auth/register",

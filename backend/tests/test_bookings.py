@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from app.main import app
+from tests.conftest import promote_test_user
 
 client = TestClient(app)
 
@@ -12,9 +13,10 @@ def get_auth_headers(email: str, role: str = "user") -> dict:
             "name": f"Test {role.capitalize()}",
             "email": email,
             "password": "Password123",
-            "role": role,
         },
     )
+    if role in ("organizer", "admin"):
+        promote_test_user(email, role)
     res = client.post(
         "/api/auth/login",
         json={"email": email, "password": "Password123"},
@@ -23,11 +25,11 @@ def get_auth_headers(email: str, role: str = "user") -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-def create_sample_event(admin_headers: dict, seats: int = 10, days_ahead: int = 5) -> dict:
+def create_sample_event(organizer_headers: dict, seats: int = 10, days_ahead: int = 5) -> dict:
     dt = (datetime.now(timezone.utc) + timedelta(days=days_ahead)).isoformat()
     res = client.post(
         "/api/events",
-        headers=admin_headers,
+        headers=organizer_headers,
         json={
             "event_code": f"BK-{days_ahead}-{seats}",
             "name": "Standup Comedy Night",
@@ -42,9 +44,9 @@ def create_sample_event(admin_headers: dict, seats: int = 10, days_ahead: int = 
 
 
 def test_book_tickets_success_and_decrements_seats():
-    admin_headers = get_auth_headers("admin@example.com", role="admin")
+    organizer_headers = get_auth_headers("organizer@example.com", role="organizer")
     user_headers = get_auth_headers("buyer@example.com", role="user")
-    event = create_sample_event(admin_headers, seats=10)
+    event = create_sample_event(organizer_headers, seats=10)
 
     book_res = client.post(
         f"/api/events/{event['id']}/book",
@@ -63,9 +65,9 @@ def test_book_tickets_success_and_decrements_seats():
 
 
 def test_cannot_book_more_seats_than_available():
-    admin_headers = get_auth_headers("admin@example.com", role="admin")
+    organizer_headers = get_auth_headers("organizer@example.com", role="organizer")
     user_headers = get_auth_headers("buyer@example.com", role="user")
-    event = create_sample_event(admin_headers, seats=2)
+    event = create_sample_event(organizer_headers, seats=2)
 
     book_res = client.post(
         f"/api/events/{event['id']}/book",
@@ -75,11 +77,23 @@ def test_cannot_book_more_seats_than_available():
     assert book_res.status_code == 400
 
 
+def test_organizer_cannot_book_tickets():
+    organizer_headers = get_auth_headers("organizer@example.com", role="organizer")
+    event = create_sample_event(organizer_headers, seats=10)
+
+    response = client.post(
+        f"/api/events/{event['id']}/book",
+        headers=organizer_headers,
+        json={"tickets": 1},
+    )
+    assert response.status_code == 403
+
+
 def test_list_user_bookings_and_cancel_restores_seats():
-    admin_headers = get_auth_headers("admin@example.com", role="admin")
+    organizer_headers = get_auth_headers("organizer@example.com", role="organizer")
     user_headers = get_auth_headers("buyer@example.com", role="user")
     other_headers = get_auth_headers("other@example.com", role="user")
-    event = create_sample_event(admin_headers, seats=10)
+    event = create_sample_event(organizer_headers, seats=10)
 
     book_res = client.post(
         f"/api/events/{event['id']}/book",
@@ -105,3 +119,40 @@ def test_list_user_bookings_and_cancel_restores_seats():
     events_res = client.get("/api/events", headers=user_headers)
     updated_event = next(e for e in events_res.json() if e["id"] == event["id"])
     assert updated_event["seats_available"] == 10
+def test_list_events_include_expired():
+    organizer_headers = get_auth_headers("organizer@example.com", role="organizer")
+    past_dt = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+    future_dt = (datetime.now(timezone.utc) + timedelta(days=5)).isoformat()
+
+    client.post(
+        "/api/events",
+        json={
+            "event_code": "PAST-99",
+            "name": "Past Meetup",
+            "venue": "Jaipur Hub",
+            "category": "conference",
+            "date_time": past_dt,
+            "ticket_price": 100,
+            "seats_available": 20,
+        },
+        headers=organizer_headers,
+    )
+    client.post(
+        "/api/events",
+        json={
+            "event_code": "FUT-99",
+            "name": "Future Concert",
+            "venue": "JECC",
+            "category": "concert",
+            "date_time": future_dt,
+            "ticket_price": 500,
+            "seats_available": 50,
+        },
+        headers=organizer_headers,
+    )
+
+    res = client.get("/api/events?include_expired=true", headers=organizer_headers)
+    assert res.status_code == 200
+    codes = [e["event_code"] for e in res.json()]
+    assert "PAST-99" in codes
+    assert "FUT-99" in codes

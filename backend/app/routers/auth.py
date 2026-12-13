@@ -18,12 +18,12 @@ def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
             detail="Email is already registered",
         )
 
-    role = user_data.role if user_data.role in ("user", "admin") else "user"
     new_user = User(
         name=user_data.name,
         email=user_data.email,
         hashed_password=hash_password(user_data.password),
-        role=role,
+        role="user",
+        organizer_status="pending" if user_data.request_organizer else "none",
     )
     db.add(new_user)
     db.commit()
@@ -39,6 +39,19 @@ def login_user(credentials: UserLogin, db: Session = Depends(get_db)):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
         )
+    if user.is_blocked:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is blocked. Contact an administrator.",
+        )
 
-    token = create_access_token({"sub": str(user.id), "role": user.role, "email": user.email})
+    token = create_access_token(
+        {
+            "sub": str(user.id),
+            "role": user.role,
+            "email": user.email,
+            "name": user.name,
+            "organizer_status": user.organizer_status,
+        }
+    )
     return {"access_token": token, "token_type": "bearer"}

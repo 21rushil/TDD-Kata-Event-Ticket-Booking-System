@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey
+from sqlalchemy import Boolean, Column, Integer, String, Float, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 from .database import Base
 
@@ -11,7 +11,9 @@ class User(Base):
     name = Column(String, nullable=False)
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
-    role = Column(String, default="user", nullable=False)  # "user" or "admin"
+    role = Column(String, default="user", nullable=False)
+    organizer_status = Column(String, default="none", nullable=False)
+    is_blocked = Column(Boolean, default=False, nullable=False)
 
     bookings = relationship("Booking", back_populates="user")
 

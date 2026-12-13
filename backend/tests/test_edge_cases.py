@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from app.main import app
+from tests.conftest import promote_test_user
 
 client = TestClient(app)
 
@@ -12,9 +13,10 @@ def get_auth_headers(email: str, role: str = "user") -> dict:
             "name": f"Test {role.capitalize()}",
             "email": email,
             "password": "Password123",
-            "role": role,
         },
     )
+    if role in ("organizer", "admin"):
+        promote_test_user(email, role)
     res = client.post(
         "/api/auth/login",
         json={"email": email, "password": "Password123"},
@@ -24,13 +26,13 @@ def get_auth_headers(email: str, role: str = "user") -> dict:
 
 
 def test_cannot_book_past_event():
-    admin_headers = get_auth_headers("admin@example.com", role="admin")
+    organizer_headers = get_auth_headers("organizer@example.com", role="organizer")
     user_headers = get_auth_headers("user@example.com", role="user")
 
     past_dt = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
     ev_res = client.post(
         "/api/events",
-        headers=admin_headers,
+        headers=organizer_headers,
         json={
             "event_code": "PAST-01",
             "name": "Yesterday Concert",
@@ -53,13 +55,13 @@ def test_cannot_book_past_event():
 
 
 def test_double_cancellation_rejected_and_does_not_inflate_seats():
-    admin_headers = get_auth_headers("admin@example.com", role="admin")
+    organizer_headers = get_auth_headers("organizer@example.com", role="organizer")
     user_headers = get_auth_headers("user@example.com", role="user")
 
     future_dt = (datetime.now(timezone.utc) + timedelta(days=5)).isoformat()
     ev_res = client.post(
         "/api/events",
-        headers=admin_headers,
+        headers=organizer_headers,
         json={
             "event_code": "DBL-01",
             "name": "Jazz Night",
@@ -91,13 +93,13 @@ def test_double_cancellation_rejected_and_does_not_inflate_seats():
 
 
 def test_cannot_cancel_booking_after_event_starts():
-    admin_headers = get_auth_headers("admin@example.com", role="admin")
+    organizer_headers = get_auth_headers("organizer@example.com", role="organizer")
     user_headers = get_auth_headers("user@example.com", role="user")
 
     soon_dt = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
     ev_res = client.post(
         "/api/events",
-        headers=admin_headers,
+        headers=organizer_headers,
         json={
             "event_code": "START-01",
             "name": "Morning Talk",
@@ -121,7 +123,7 @@ def test_cannot_cancel_booking_after_event_starts():
     past_dt = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
     client.put(
         f"/api/events/{event_id}",
-        headers=admin_headers,
+        headers=organizer_headers,
         json={"date_time": past_dt},
     )
 

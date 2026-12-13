@@ -27,10 +27,22 @@ def get_current_user(
     except JWTError:
         raise credentials_exception
 
-    user = db.query(User).filter(User.id == int(user_id)).first()
-    if user is None:
+    try:
+        user = db.query(User).filter(User.id == int(user_id)).first()
+    except ValueError:
+        raise credentials_exception
+    if user is None or user.is_blocked:
         raise credentials_exception
     return user
+
+
+def require_organizer(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role not in ("organizer", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Organizer privileges required",
+        )
+    return current_user
 
 
 def require_admin(current_user: User = Depends(get_current_user)) -> User:

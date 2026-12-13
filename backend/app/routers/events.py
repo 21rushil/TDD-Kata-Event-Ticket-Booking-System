@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..dependencies import get_current_user, require_admin
+from ..dependencies import get_current_user, require_organizer
 from ..models import Event, User
 from ..schemas import AddSeatsRequest, EventCreate, EventResponse, EventUpdate
 
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/events", tags=["Events"])
 def create_event(
     event_data: EventCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    _: User = Depends(require_organizer),
 ):
     existing = db.query(Event).filter(Event.event_code == event_data.event_code).first()
     if existing:
@@ -30,19 +30,18 @@ def create_event(
     db.refresh(event)
     return event
 
-
 @router.get("", response_model=List[EventResponse])
 def list_upcoming_events(
+    include_expired: bool = False,
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
-    now = datetime.now(timezone.utc)
-    return (
-        db.query(Event)
-        .filter(Event.date_time >= now)
-        .order_by(Event.date_time.asc())
-        .all()
-    )
+    query = db.query(Event)
+    if not include_expired:
+        now = datetime.now(timezone.utc)
+        query = query.filter(Event.date_time >= now)
+    return query.order_by(Event.date_time.asc()).all()
+
 
 
 @router.get("/search", response_model=List[EventResponse])
@@ -57,7 +56,8 @@ def search_events(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
-    query = db.query(Event)
+    now = datetime.now(timezone.utc)
+    query = db.query(Event).filter(Event.date_time >= now)
 
     if name:
         query = query.filter(Event.name.ilike(f"%{name}%"))
@@ -94,7 +94,7 @@ def update_event(
     event_id: int,
     event_data: EventUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    _: User = Depends(require_organizer),
 ):
     event = db.query(Event).filter(Event.id == event_id).first()
     if not event:
@@ -121,7 +121,7 @@ def update_event(
 def delete_event(
     event_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    _: User = Depends(require_organizer),
 ):
     event = db.query(Event).filter(Event.id == event_id).first()
     if not event:
@@ -136,7 +136,7 @@ def add_seats(
     event_id: int,
     payload: AddSeatsRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    _: User = Depends(require_organizer),
 ):
     event = db.query(Event).filter(Event.id == event_id).first()
     if not event:

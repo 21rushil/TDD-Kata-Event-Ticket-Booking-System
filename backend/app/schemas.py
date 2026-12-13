@@ -7,7 +7,7 @@ class UserCreate(BaseModel):
     name: str
     email: EmailStr
     password: str
-    role: str = "user"
+    request_organizer: bool = False
 
 
 class UserLogin(BaseModel):
@@ -20,6 +20,8 @@ class UserResponse(BaseModel):
     name: str
     email: EmailStr
     role: str
+    organizer_status: str
+    is_blocked: bool
 
     model_config = {"from_attributes": True}
 

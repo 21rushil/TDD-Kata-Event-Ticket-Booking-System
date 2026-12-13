@@ -22,6 +22,12 @@ def book_tickets(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if current_user.role not in ("user", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only attendee and admin accounts can book tickets",
+        )
+
     event = db.query(Event).filter(Event.id == event_id).first()
     if not event:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
@@ -116,7 +122,7 @@ def cancel_booking(
 
 
 @router.get("/admin/bookings", response_model=List[BookingResponse])
-def list_all_bookings_admin(
+def list_all_bookings(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ):
